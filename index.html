@@ -351,9 +351,148 @@ background: var(--surface); color: var(--ink);
 .nav button { flex: 1;}
 .nav button.primary { flex: 1.6;}
 }
+
+/* Passcode Gate */
+body.gate-locked { overflow: hidden !important; padding-bottom: 0 !important; }
+body.gate-locked > *:not(#passcode-gate) { display: none !important; }
+#passcode-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+}
+#passcode-gate[hidden] { display: none !important; }
+.gate-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.gate-head {
+  background: linear-gradient(135deg, #16324f 0%, #1d4a6b 62%, #27648a 100%);
+  color: #f2f7fb;
+  padding: 24px 22px 20px;
+  position: relative;
+  overflow: hidden;
+}
+.gate-head::after {
+  content: "";
+  position: absolute;
+  right: -36px; top: -36px;
+  width: 130px; height: 130px;
+  border: 20px solid rgba(184, 214, 46, 0.28);
+  border-radius: 50%;
+}
+.gate-badge {
+  display: inline-block;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.24);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  position: relative; z-index: 1;
+}
+.gate-head h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 900;
+  position: relative; z-index: 1;
+}
+.gate-head p {
+  margin: 0;
+  font-size: 14px;
+  color: #c9dcea;
+  position: relative; z-index: 1;
+}
+.gate-body { padding: 22px; }
+.gate-input {
+  width: 100%;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: "Archivo", "Noto Sans TC", sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.4em;
+  text-align: center;
+  padding: 12px 14px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.gate-input:focus {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(22, 50, 79, 0.14);
+}
+.gate-input.is-error {
+  border-color: var(--no);
+  background: var(--no-bg);
+  animation: gateShake 0.32s ease;
+}
+@keyframes gateShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.gate-error {
+  min-height: 22px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--no);
+  text-align: center;
+}
+.gate-btn {
+  width: 100%;
+  margin-top: 10px;
+  border: none;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 900;
+  padding: 12px 18px;
+  min-height: 48px;
+}
+.gate-btn:active { transform: scale(0.99); }
 </style>
 </head>
-<body>
+<body class="gate-locked">
+<div id="passcode-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+  <div class="gate-card">
+    <div class="gate-head">
+      <span class="gate-badge">隊內專用頁面</span>
+      <h2 id="gate-title">羽球球衣投票</h2>
+      <p>請輸入 4 位數通關碼以進入挑選</p>
+    </div>
+    <form class="gate-body" id="gate-form" novalidate>
+      <input
+        id="gate-code"
+        class="gate-input"
+        type="tel"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        maxlength="4"
+        autocomplete="one-time-code"
+        placeholder="••••"
+        aria-label="4 位數通關碼"
+        autofocus
+      />
+      <p class="gate-error" id="gate-error" aria-live="polite"></p>
+      <button class="gate-btn" type="submit">進入投票</button>
+    </form>
+  </div>
+</div>
+
 <main class="wrap">
 <header class="hero">
 <h1>羽球球衣投票</h1>
@@ -1069,6 +1208,69 @@ showStep(0);
 buildCards();
 buildSizes();
 showStep(0);
+})();
+</script>
+<script>
+(function () {
+  var PASSCODE = "2027";
+  var STORAGE_KEY = "badminton_jersey_gate_ok";
+  var gate = document.getElementById("passcode-gate");
+  var form = document.getElementById("gate-form");
+  var input = document.getElementById("gate-code");
+  var err = document.getElementById("gate-error");
+
+  function unlock() {
+    document.body.classList.remove("gate-locked");
+    if (gate) gate.setAttribute("hidden", "");
+    try { sessionStorage.setItem(STORAGE_KEY, PASSCODE); } catch (e) {}
+  }
+
+  try {
+    if (sessionStorage.getItem(STORAGE_KEY) === PASSCODE) {
+      unlock();
+      return;
+    }
+  } catch (e) {}
+
+  document.body.classList.add("gate-locked");
+
+  function verify(val) {
+    if (val === PASSCODE) {
+      err.textContent = "";
+      input.classList.remove("is-error");
+      unlock();
+      return true;
+    }
+    err.textContent = "通關碼不正確，請再試一次";
+    input.classList.remove("is-error");
+    void input.offsetWidth;
+    input.classList.add("is-error");
+    return false;
+  }
+
+  input.addEventListener("input", function () {
+    var cleaned = input.value.replace(/\D/g, "").slice(0, 4);
+    if (input.value !== cleaned) input.value = cleaned;
+    err.textContent = "";
+    input.classList.remove("is-error");
+    if (cleaned.length === 4) {
+      verify(cleaned);
+    }
+  });
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var cleaned = input.value.replace(/\D/g, "").slice(0, 4);
+    if (cleaned.length < 4) {
+      err.textContent = "請輸入完整的 4 位數通關碼";
+      input.classList.add("is-error");
+      input.focus();
+      return;
+    }
+    if (!verify(cleaned)) {
+      input.select();
+    }
+  });
 })();
 </script>
 </body>
